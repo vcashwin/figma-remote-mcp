@@ -30,7 +30,7 @@ export const pluginTools = () =>
 export const isPluginTool = (name) => BY_NAME.has(name);
 
 /** `12-34` → `12:34` (URLs spell node ids with a hyphen) @param {unknown} id */
-const normalize = (id) => (typeof id === 'string' && /^I?\d+-\d+(;\d+-\d+)*$/.test(id) ? id.replace(/-/g, ':') : id);
+export const normalize = (id) => (typeof id === 'string' && /^I?\d+-\d+(;\d+-\d+)*$/.test(id) ? id.replace(/-/g, ':') : id);
 
 /**
  * The plugin request for a call: node ids pulled out of the arguments by the tool's rule, the rest as params.

@@ -6,7 +6,7 @@ import { defaultProfile, login, openProfile, whoAmI } from './login.js';
 import { VERSION } from './mcp.js';
 
 const HELP = `figma-remote-mcp ${VERSION}: Figma's MCP without the desktop app and without seat or rate limits
-(71 tools through Figma's Plugin API, run by figma.com's editor headless).
+(72 tools through Figma's Plugin API, run by figma.com's editor headless, and 3 for file comments).
 
 Usage: figma-remote-mcp <command> [options]
 
