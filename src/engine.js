@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FIGMA, figmaError, fileUrl, parseFile, signedOutError } from './figma.js';
+import { runCommentTool } from './comments.js';
 import { isReadTool, pluginRequest, pluginResult } from './plugin-tools.js';
 import { desktopShim } from './shim.js';
 
@@ -502,6 +503,26 @@ export async function createEngine({ context, putAsset, log, maxPages = 3 }) {
         }
         return pluginResult(tool, response);
       }
+    },
+
+    /**
+     * Runs a comment tool (src/comments.js) on the file `args.fileKey` names, or the last one used, through figma.com's
+     * web API with this context's session. No editor page is opened.
+     * @param {string} tool @param {Record<string, unknown>} args @returns {Promise<ToolResult>}
+     */
+    async comments(tool, args) {
+      const resolved = resolveFile(args);
+      if ('error' in resolved) return resolved.error;
+      current = resolved.file;
+      return runCommentTool(tool, resolved.file.key, resolved.rest, async (method, path, body) => {
+        const res = await context.request.fetch(`${FIGMA}${path}`, {
+          method,
+          headers: { origin: FIGMA, 'x-csrf-bypass': 'yes' },
+          ...(body && { data: body }),
+        });
+        if (res.status() === 401) throw signedOutError();
+        return { status: res.status(), data: await res.json().catch(() => null) };
+      });
     },
 
     /** Opens the account's most recently opened file in the background, so the likely first call finds it warm. */

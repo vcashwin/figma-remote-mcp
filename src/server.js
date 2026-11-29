@@ -448,6 +448,7 @@ export function createApp({ sealKey, publicUrl, pool, assets, devMode = false, f
         tools: () => pool.tools(access.u, access.s),
         call: (...args) => pool.run(access.u, access.s, (e) => e.call(...args)),
         plugin: (...args) => pool.run(access.u, access.s, (e) => e.plugin(...args)),
+        comments: (...args) => pool.run(access.u, access.s, (e) => e.comments(...args)),
       }),
     }).catch((err) => {
       if (isSignedOut(err)) return 'auth';

@@ -6,7 +6,8 @@ Cursor, Codex or any MCP client, on your machine or hosted for a team.
 figma-remote-mcp runs figma.com's own editor in headless Chromium, standing in for Figma Desktop's shell, and serves
 **72 tools through Figma's Plugin API**: read a design (`get_design_context`, `get_node`, `search_nodes`,
 `get_variable_defs`, `get_styles`, `get_screenshot`, …), and write one (`create_frame`, `create_text`, `set_fills`,
-`set_auto_layout`, variables, styles, components, prototypes, pages, …).
+`set_auto_layout`, variables, styles, components, prototypes, pages, …). Three more tools handle the file's comments
+through figma.com's own web API (`get_comments`, `reply_to_comment`, `resolve_comment`).
 
 The Plugin API runs in your editor, so it needs no Dev Mode seat and no MCP quota. That's
 [figma-mcp-rust](https://github.com/alvinindra/figma-mcp-rust)'s approach, whose MIT plugin this vendors (see Credits).
@@ -111,6 +112,10 @@ apply to them.
   files, any plan). For a view-only file, Figma says no; duplicate it to your drafts.
 - **Writes are live edits,** like a collaborator's: they show up for everyone in the file, and Figma's version history
   can undo them. The server waits for Figma to confirm each file is saved before it rests or closes the editor.
+- **Comments:** `get_comments` lists a file's threads with their replies, filtered by `pageId`, `nodeId` or
+  `resolved`; `reply_to_comment` and `resolve_comment` (`resolved: false` reopens) act on a thread's `id`. They call
+  the same figma.com endpoints as the editor's comment panel, as the signed-in account, so they need no open editor
+  and answer in under a second. Replies show up for everyone in the file.
 - **Screenshots** come back as image content. With `--dev-mode`, asset links in `dev_mode_get_design_context` point at
   this server and last an hour.
 
@@ -163,7 +168,7 @@ Beyond what `chaos.mjs` covers:
 | --- | --- | --- |
 | Needs | the desktop app, open, with the file in the active tab | nothing installed in Figma; runs headless anywhere |
 | Who can use it | a Dev or Full seat on a paid plan; MCP rate limits apply | any plan; files your account can edit; no MCP limits |
-| Default tools | 6 Dev Mode tools | 72 Plugin API tools, reading and writing |
+| Default tools | 6 Dev Mode tools | 72 Plugin API tools, reading and writing; 3 comment tools |
 | Picking the file | the active tab and its selection | `fileKey` (key or URL) per call |
 | `get_design_context` | Figma's React + Tailwind code, a screenshot, asset links | a structured node tree (layout, styles, text, variables); no code generation |
 | `get_metadata` | XML of the node tree | the file's name and pages (`get_document` / `get_design_context` give the tree) |

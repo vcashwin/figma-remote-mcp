@@ -125,6 +125,7 @@ function fakeEngine() {
     engine: /** @type {any} */ ({
       tools: async () => tools,
       plugin: async (/** @type {string} */ name, /** @type {any} */ args) => (calls.push(['plugin', name, args]), { content: [{ type: 'text', text: 'plugin done' }] }),
+      comments: async (/** @type {string} */ name, /** @type {any} */ args) => (calls.push(['comments', name, args]), { content: [{ type: 'text', text: '[]' }] }),
       call: async (/** @type {string} */ name, /** @type {any} */ args, /** @type {any} */ client, /** @type {any} */ def) => (calls.push(['call', name, args, client, def?.name]), { content: [{ type: 'text', text: 'done' }] }),
     }),
   };
@@ -145,13 +146,15 @@ test('dispatch: initialize, the plugin catalog with fileKey, plugin calls, promp
   assert.equal(/** @type {any} */ (await rpc('initialize', { protocolVersion: '1999-01-01', clientInfo: { name: 'claude-code', version: '2' } })).result.protocolVersion, '2025-06-18');
 
   const list = /** @type {any} */ (await rpc('tools/list')).result.tools;
-  assert.equal(list.length, 72);
+  assert.equal(list.length, 75);
   assert.ok(list.every((/** @type {any} */ t) => t.inputSchema.properties.fileKey), 'every tool takes fileKey');
   assert.ok(!list.some((/** @type {any} */ t) => t.name.startsWith('dev_mode_')));
   assert.equal(engines, 0, 'listing needs no editor');
 
   assert.deepEqual(/** @type {any} */ (await rpc('tools/call', { name: 'get_node', arguments: { fileKey: 'k', nodeId: '1:2' } })).result, { content: [{ type: 'text', text: 'plugin done' }] });
   assert.deepEqual(calls.at(-1), ['plugin', 'get_node', { fileKey: 'k', nodeId: '1:2' }]);
+  await rpc('tools/call', { name: 'get_comments', arguments: { fileKey: 'k', resolved: false } });
+  assert.deepEqual(calls.at(-1), ['comments', 'get_comments', { fileKey: 'k', resolved: false }]);
   assert.deepEqual(/** @type {any} */ (await rpc('tools/call', { name: 'dev_mode_get_metadata', arguments: {} })).result, errorResult('Unknown tool: dev_mode_get_metadata'), 'Dev Mode tools only with devMode');
   assert.deepEqual(/** @type {any} */ (await rpc('tools/call', { name: 'nope' })).result, errorResult('Unknown tool: nope'));
   assert.equal(/** @type {any} */ (await rpc('tools/call', { name: 'get_node', arguments: [] })).error.code, -32602);
