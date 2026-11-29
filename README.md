@@ -112,10 +112,10 @@ apply to them.
   files, any plan). For a view-only file, Figma says no; duplicate it to your drafts.
 - **Writes are live edits,** like a collaborator's: they show up for everyone in the file, and Figma's version history
   can undo them. The server waits for Figma to confirm each file is saved before it rests or closes the editor.
-- **Comments:** `get_comments` lists a file's threads with their replies, filtered by `pageId`, `nodeId` or
-  `resolved`; `reply_to_comment` and `resolve_comment` (`resolved: false` reopens) act on a thread's `id`. They call
-  the same figma.com endpoints as the editor's comment panel, as the signed-in account, so they need no open editor
-  and answer in under a second. Replies show up for everyone in the file.
+- **Comments:** `get_comments` lists a file's threads with their replies, filtered by `pageId`, `nodeId` (a node a
+  thread is pinned to, or a page) or `resolved`; `reply_to_comment` and `resolve_comment` (`resolved: false` reopens)
+  act on a thread's `id`. They call the same figma.com endpoints as the editor's comment panel, as the signed-in
+  account, so they don't wait for the file to load. Replies show up for everyone in the file.
 - **Screenshots** come back as image content. With `--dev-mode`, asset links in `dev_mode_get_design_context` point at
   this server and last an hour.
 

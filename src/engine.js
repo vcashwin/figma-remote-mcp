@@ -513,8 +513,9 @@ export async function createEngine({ context, putAsset, log, maxPages = 3 }) {
     async comments(tool, args) {
       const resolved = resolveFile(args);
       if ('error' in resolved) return resolved.error;
-      current = resolved.file;
-      return runCommentTool(tool, resolved.file.key, resolved.rest, async (method, path, body) => {
+      const { file, named, rest } = resolved;
+      if (named?.nodeId && rest.nodeId === undefined && rest.pageId === undefined) rest.nodeId = named.nodeId;
+      const result = await runCommentTool(tool, file.key, rest, async (method, path, body) => {
         const res = await context.request.fetch(`${FIGMA}${path}`, {
           method,
           headers: { origin: FIGMA, 'x-csrf-bypass': 'yes' },
@@ -523,6 +524,8 @@ export async function createEngine({ context, putAsset, log, maxPages = 3 }) {
         if (res.status() === 401) throw signedOutError();
         return { status: res.status(), data: await res.json().catch(() => null) };
       });
+      if (!result.isError) current = file;
+      return result;
     },
 
     /** Opens the account's most recently opened file in the background, so the likely first call finds it warm. */

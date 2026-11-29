@@ -34,52 +34,64 @@ test('threads: filters by page, node and resolved state', () => {
   assert.deepEqual(ids({ pageId: '1:1', resolved: true }), []);
 });
 
-/** A fake web API that records requests and answers with `reply` */
-const fakeApi = (/** @type {{ status: number, data: any }} */ reply) => {
+/** A fake web API that records requests: GET answers with FIGMA's comments, anything else with `write` */
+const fakeApi = (/** @type {{ status: number, data: any }} */ write, /** @type {{ status: number, data: any }} */ list = { status: 200, data: { error: false, meta: FIGMA } }) => {
   /** @type {any[]} */
   const sent = [];
-  return { sent, api: async (/** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) => (sent.push([method, path, body]), reply) };
+  return {
+    sent,
+    api: async (/** @type {string} */ method, /** @type {string} */ path, /** @type {any} */ body) => (sent.push([method, path, body]), method === 'GET' ? list : write),
+  };
 };
 const parse = (/** @type {any} */ result) => JSON.parse(result.content[0].text);
+const GET = ['GET', '/api/file/KEY/comments', undefined];
 
 test('get_comments: GETs the file comments and applies filters (URL-style node ids too)', async () => {
-  const { api, sent } = fakeApi({ status: 200, data: { error: false, meta: FIGMA } });
+  const { api, sent } = fakeApi({ status: 500, data: null });
   const result = await runCommentTool('get_comments', 'KEY', { pageId: '1-1', resolved: false }, api);
-  assert.deepEqual(sent, [['GET', '/api/file/KEY/comments', undefined]]);
+  assert.deepEqual(sent, [GET]);
   assert.deepEqual(parse(result).map((/** @type {any} */ t) => t.id), ['1']);
+  const ids = async (/** @type {any} */ args) => parse(await runCommentTool('get_comments', 'KEY', args, api)).map((/** @type {any} */ t) => t.id);
+  assert.deepEqual(await ids({ nodeId: '9-9' }), ['4'], "a page's id as nodeId: the page's threads");
+  assert.deepEqual(await ids({ nodeId: '5:6' }), ['1']);
 });
 
-test('reply_to_comment: POSTs to the thread as the editor does', async () => {
+test('reply_to_comment: POSTs to the thread as the editor does; a reply id stands for its thread', async () => {
   const { api, sent } = fakeApi({ status: 200, data: { meta: { id: '7', user: { handle: 'A' }, message: 'thanks', created_at: 't' } } });
-  const result = await runCommentTool('reply_to_comment', 'KEY', { commentId: '1', message: ' thanks ' }, api);
-  const [method, path, body] = sent[0];
+  const result = await runCommentTool('reply_to_comment', 'KEY', { commentId: '3', message: ' thanks ' }, api);
+  assert.deepEqual(sent[0], GET);
+  const [method, path, body] = sent[1];
   assert.equal(method, 'POST');
   assert.equal(path, '/api/file/KEY/comments/1');
   assert.deepEqual({ ...body, uuid: undefined }, { file_key: 'KEY', uuid: undefined, message_meta: [{ t: 'thanks' }], attachments: [] });
   assert.match(body.uuid, /^[0-9a-f-]{36}$/);
   assert.deepEqual(parse(result), { id: '7', author: 'A', message: 'thanks', createdAt: 't', threadId: '1' });
   assert.ok((await runCommentTool('reply_to_comment', 'KEY', { commentId: '1', message: '  ' }, api)).isError);
-  assert.equal(sent.length, 1, 'an empty reply is not sent');
+  assert.equal(sent.length, 2, 'an empty reply sends nothing');
 });
 
 test('resolve_comment: PUTs resolved_at "true", or "false" to reopen', async () => {
   const { api, sent } = fakeApi({ status: 200, data: { meta: { resolved_at: '2026-01-05T00:00:00Z' } } });
   assert.deepEqual(parse(await runCommentTool('resolve_comment', 'KEY', { commentId: 4 }, api)), { id: '4', resolvedAt: '2026-01-05T00:00:00Z', resolved: true });
-  await runCommentTool('resolve_comment', 'KEY', { commentId: '4', resolved: false }, api);
-  assert.deepEqual(sent, [
-    ['PUT', '/api/file/KEY/comments/4', { resolved_at: 'true' }],
-    ['PUT', '/api/file/KEY/comments/4', { resolved_at: 'false' }],
-  ]);
+  await runCommentTool('resolve_comment', 'KEY', { commentId: '2', resolved: false }, api);
+  assert.deepEqual(sent, [GET, ['PUT', '/api/file/KEY/comments/4', { resolved_at: 'true' }], GET, ['PUT', '/api/file/KEY/comments/1', { resolved_at: 'false' }]]);
 });
 
-test("comment tools: bad ids aren't sent; Figma's refusals come back in its words", async () => {
+test("comment tools: bad, unknown or deleted ids aren't sent; Figma's refusals come back in its words", async () => {
   const { api, sent } = fakeApi({ status: 404, data: { error: true, message: 'Sorry, this comment is unavailable.' } });
   assert.ok((await runCommentTool('resolve_comment', 'KEY', { commentId: '../x' }, api)).isError);
   assert.ok((await runCommentTool('reply_to_comment', 'KEY', { message: 'hi' }, api)).isError);
   assert.equal(sent.length, 0);
-  const refused = await runCommentTool('reply_to_comment', 'KEY', { commentId: '9', message: 'hi' }, api);
+  for (const commentId of ['99', '5']) {
+    const missing = await runCommentTool('resolve_comment', 'KEY', { commentId }, api);
+    assert.match(missing.content[0].text, /no comment/);
+  }
+  assert.deepEqual(sent, [GET, GET], 'only looked up');
+  const refused = await runCommentTool('reply_to_comment', 'KEY', { commentId: '1', message: 'hi' }, api);
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /Sorry, this comment is unavailable\./);
+  const listRefused = await runCommentTool('get_comments', 'KEY', {}, fakeApi({ status: 0, data: null }, { status: 403, data: { error: true, message: 'Nope' } }).api);
+  assert.match(listRefused.content[0].text, /Nope/);
 });
 
 test('comment tools: listed with read/write hints', () => {
@@ -87,4 +99,33 @@ test('comment tools: listed with read/write hints', () => {
   assert.ok(isCommentTool('get_comments') && !isCommentTool('get_node'));
   assert.equal(/** @type {any} */ (COMMENT_TOOLS[0].annotations).readOnlyHint, true);
   assert.equal(/** @type {any} */ (COMMENT_TOOLS[1].annotations).readOnlyHint, false);
+});
+
+test('engine.comments: the session request, a URL node-id as filter, the file kept only on success, 401 as sign-out', async () => {
+  const { createEngine } = await import('../src/engine.js');
+  /** @type {any[]} */
+  const fetched = [];
+  let status = 200;
+  const context = /** @type {any} */ ({
+    addInitScript: async () => {},
+    route: async () => {},
+    on: () => {},
+    request: {
+      fetch: async (/** @type {string} */ url, /** @type {any} */ options) => (
+        fetched.push([url, options]), { status: () => status, json: async () => ({ error: false, meta: FIGMA }) }
+      ),
+    },
+  });
+  const log = { debug() {}, info() {}, warn() {}, error() {} };
+  const engine = await createEngine({ context, putAsset: () => '', log });
+  const result = await engine.comments('get_comments', { fileKey: 'https://www.figma.com/design/AAAAAAAAAAAA/x?node-id=9-9' });
+  assert.deepEqual(parse(result).map((/** @type {any} */ t) => t.id), ['4'], "the URL's node-id (a page) filters");
+  assert.equal(fetched[0][0], 'https://www.figma.com/api/file/AAAAAAAAAAAA/comments');
+  assert.equal(fetched[0][1].headers['x-csrf-bypass'], 'yes');
+  assert.equal(engine.currentFile?.key, 'AAAAAAAAAAAA');
+  status = 404;
+  assert.ok((await engine.comments('get_comments', { fileKey: 'BBBBBBBBBBBB' })).isError);
+  assert.equal(engine.currentFile?.key, 'AAAAAAAAAAAA', 'a refused file does not become the current one');
+  status = 401;
+  await assert.rejects(engine.comments('get_comments', {}), (/** @type {any} */ err) => err.code === 'auth');
 });
