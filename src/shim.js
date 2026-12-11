@@ -151,7 +151,12 @@ export function desktopShim(plugins = []) {
     }
     throw new Error(`Figma's page changed: no module with "${needle}".`);
   };
-  const store = () => findExport('setGlobalReduxStore', (e) => e?.globalReduxStore?.getState && e.globalReduxStore);
+  // Figma's Redux store, from the module that also hangs a debugging copy on window.store (that copy's getState blocks
+  // for 5 s, so the real one is taken: it has subscribe). Its export names are minified since Dec 2026.
+  const store = () =>
+    findExport('This API is intended only for debugging', (e) =>
+      Object.values(e).find((v) => /** @type {any} */ (v)?.getState && /** @type {any} */ (v).subscribe),
+    );
 
   // The running plugin's main thread, reached as its UI iframe reaches it: the plugin UI host's createInnerIframe gets
   // the handler that feeds figma.ui.onmessage, and the frame it returns receives what figma.ui.postMessage sends.
